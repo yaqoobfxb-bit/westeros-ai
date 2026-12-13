@@ -1,7 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 
 export default async (req) => {
-  // السماح بطلبات POST فقط
   if (req.method !== 'POST') {
     return new Response('Method Not Allowed', { status: 405 });
   }
@@ -12,52 +11,54 @@ export default async (req) => {
       return Response.json({ error: 'الرجاء كتابة سؤال أولاً.' }, { status: 400 });
     }
 
-    // جلب مفتاح API المخفي من إعدادات Netlify
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return Response.json({ error: 'مفتاح GEMINI_API_KEY غير موجود في إعدادات Netlify.' }, { status: 500 });
+    }
 
-    // 1. استخدام الذكاء الاصطناعي لتحديد اسم الصفحة الإنجليزية المناسبة في ويكي ويستروس
+    const ai = new GoogleGenAI({ apiKey });
+
+    // 1. تحديد اسم الصفحة الإنجليزية
     const searchPlan = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
       contents: `المستخدم يسأل بالعربية: "${query}".
       أريد البحث في موقع A Wiki of Ice and Fire (awoiaf.westeros.org).
-      استخرج اسم الشخصية أو القلعة أو الحدث الرئيسي باللغة الإنجليزية كما يظهر في عنوان صفحات الويكي الإنجليزية (مثل: Eddard Stark أو Harrenhal أو Petyr Baelish أو Red Wedding).
+      استخرج اسم الشخصية أو القلعة أو الحدث الرئيسي باللغة الإنجليزية كما يظهر في عنوان صفحات الويكي الإنجليزية (مثل: Eddard Stark أو Harrenhal أو Petyr Baelish أو Jon Snow).
       أرجع الاسم الإنجليزي فقط بدون أي كلام إضافي أو علامات ترقيم.`,
     });
 
     const searchTerm = searchPlan.text.trim();
 
-    // 2. البحث في واجهة موقع ويكي ويستروس لجلب الرابط الدقيق للصفحة
-    const wikiApiUrl = `https://awoiaf.westeros.org/api.php?action=opensearch&search=${encodeURIComponent(searchTerm)}&limit=1&namespace=0&format=json`;
-    const wikiSearchRes = await fetch(wikiApiUrl, {
-      headers: { 'User-Agent': 'WesterosArabicBot/1.0' }
+    // 2. جلب محتوى الصفحة مباشرة عبر API الويكي الرسمي (أسرع ولا يتعرض للحظر)
+    const wikiApiUrl = `https://awoiaf.westeros.org/api.php?action=query&prop=extracts&explaintext=1&titles=${encodeURIComponent(searchTerm)}&redirects=1&format=json`;
+    
+    const wikiRes = await fetch(wikiApiUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept': 'application/json'
+      }
     });
-    const wikiSearchData = await wikiSearchRes.json();
 
-    const pageTitle = wikiSearchData[1]?.[0];
-    const pageUrl = wikiSearchData[3]?.[0];
+    if (!wikiRes.ok) {
+      return Response.json({ error: `موقع الموسوعة رفض الاتصال (كود: ${wikiRes.status})` }, { status: 502 });
+    }
 
-    if (!pageTitle || !pageUrl) {
+    const wikiData = await wikiRes.json();
+    const pages = wikiData?.query?.pages || {};
+    const pageId = Object.keys(pages)[0];
+    const page = pages[pageId];
+
+    if (!page || pageId === '-1' || !page.extract) {
       return Response.json({
-        answer: 'عذراً، لم أتمكن من العثور على صفحة مطابقة لهذا الموضوع في موسوعة A Wiki of Ice and Fire.'
+        answer: `عذراً، لم أتمكن من العثور على صفحة مطابقة لـ (${searchTerm}) في موسوعة A Wiki of Ice and Fire.`
       });
     }
 
-    // 3. جلب محتوى الصفحة الفعلي من الموقع
-    const pageRes = await fetch(pageUrl, {
-      headers: { 'User-Agent': 'WesterosArabicBot/1.0' }
-    });
-    const html = await pageRes.text();
+    const pageTitle = page.title;
+    const pageUrl = `https://awoiaf.westeros.org/index.php/${encodeURIComponent(pageTitle.replace(/ /g, '_'))}`;
+    const cleanText = page.extract.slice(0, 45000);
 
-    // تنظيف كود HTML واستخراج النص الصافي فقط لتسهيل القراءة على الذكاء الاصطناعي
-    const cleanText = html
-      .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
-      .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 45000); // أخذ أول 45 ألف حرف لضمان شمول قسم History بالكامل
-
-    // 4. إرسال النص المستخرج للذكاء الاصطناعي لتنفيذ المطلوب بدقة صارمة
+    // 3. الترجمة أو الإجابة بناءً على النص المستخرج فقط
     const finalResponse = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
       contents: `أنت باحث ومترجم متخصص حصرياً في موسوعة A Wiki of Ice and Fire.
@@ -83,7 +84,7 @@ export default async (req) => {
   } catch (error) {
     console.error(error);
     return Response.json(
-      { error: 'حدث خطأ أثناء الاتصال بالموسوعة أو الذكاء الاصطناعي. حاول مرة أخرى.' },
+      { error: `تفاصيل الخطأ: ${error.message}` },
       { status: 500 }
     );
   }
