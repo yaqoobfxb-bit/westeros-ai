@@ -16,11 +16,19 @@ export default async (req) => {
       return Response.json({ error: 'مفتاح GEMINI_API_KEY غير موجود في إعدادات Netlify.' }, { status: 500 });
     }
 
-    const ai = new GoogleGenAI({ apiKey });
+    // إجبار الاتصال بسيرفرات Google الرسمية مباشرة لتجاوز بوابة Netlify AI Gateway
+    const ai = new GoogleGenAI({
+      apiKey: apiKey,
+      httpOptions: {
+        baseUrl: 'https://generativelanguage.googleapis.com'
+      }
+    });
+
+    const MODEL_NAME = 'gemini-2.5-flash';
 
     // 1. تحديد اسم الصفحة الإنجليزية
     const searchPlan = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: MODEL_NAME,
       contents: `المستخدم يسأل بالعربية: "${query}".
       أريد البحث في موقع A Wiki of Ice and Fire (awoiaf.westeros.org).
       استخرج اسم الشخصية أو القلعة أو الحدث الرئيسي باللغة الإنجليزية كما يظهر في عنوان صفحات الويكي الإنجليزية (مثل: Eddard Stark أو Harrenhal أو Petyr Baelish أو Jon Snow).
@@ -29,7 +37,7 @@ export default async (req) => {
 
     const searchTerm = searchPlan.text.trim();
 
-    // 2. جلب محتوى الصفحة مباشرة عبر API الويكي الرسمي (أسرع ولا يتعرض للحظر)
+    // 2. جلب محتوى الصفحة مباشرة عبر API الويكي الرسمي
     const wikiApiUrl = `https://awoiaf.westeros.org/api.php?action=query&prop=extracts&explaintext=1&titles=${encodeURIComponent(searchTerm)}&redirects=1&format=json`;
     
     const wikiRes = await fetch(wikiApiUrl, {
@@ -60,7 +68,7 @@ export default async (req) => {
 
     // 3. الترجمة أو الإجابة بناءً على النص المستخرج فقط
     const finalResponse = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: MODEL_NAME,
       contents: `أنت باحث ومترجم متخصص حصرياً في موسوعة A Wiki of Ice and Fire.
       اعتمد **فقط وحصرياً** على النص المستخرج أدناه من الصفحة.
       
