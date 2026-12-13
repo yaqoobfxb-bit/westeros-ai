@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ويستورس ترحب بكم</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* خلفية سوداء وذهبية متداخلة مع تموج هادئ وخفيف على الجوال */
+    body {
+      min-height: 100dvh;
+      background: linear-gradient(-45deg, #050505, #141007, #2b2009, #080808);
+      background-size: 300% 300%;
+      animation: goldWave 16s ease infinite;
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      overflow-x: hidden;
+    }
+
+    @keyframes goldWave {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    /* المستطيل العلوي */
+    header {
+      width: 92%;
+      max-width: 720px;
+      margin-top: 18px;
+      padding: 14px 20px;
+      background: rgba(15, 13, 10, 0.75);
+      border: 1px solid rgba(212, 175, 55, 0.45);
+      border-radius: 14px;
+      text-align: center;
+      box-shadow: 0 4px 20px rgba(212, 175, 55, 0.12);
+      backdrop-filter: blur(8px);
+    }
+
+    header h1 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      color: #f3d06b;
+      letter-spacing: 0.5px;
+    }
+
+    /* منطقة عرض النص في الوسط */
+    main {
+      flex: 1;
+      width: 92%;
+      max-width: 760px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 24px 10px;
+      overflow-y: auto;
+    }
+
+    #response-box {
+      width: 100%;
+      text-align: center;
+      font-size: 1.08rem; /* خط متوسط الحجم */
+      line-height: 1.85;
+      color: #ffffff;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+
+    #response-box a {
+      color: #f3d06b;
+      text-decoration: underline;
+      word-break: break-all;
+    }
+
+    .placeholder-text {
+      color: rgba(255, 255, 255, 0.65);
+      font-size: 1.05rem;
+    }
+
+    /* حركة انتظار خفيفة */
+    .loading {
+      color: #f3d06b;
+      animation: pulse 1.5s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 0.4; }
+      50% { opacity: 1; }
+    }
+
+    /* مربع الكتابة السفلي المشابه لـ Gemini */
+    footer {
+      width: 100%;
+      max-width: 760px;
+      padding: 12px 16px 22px;
+    }
+
+    .input-container {
+      display: flex;
+      align-items: center;
+      background: rgba(22, 20, 16, 0.9);
+      border: 1px solid rgba(212, 175, 55, 0.5);
+      border-radius: 28px;
+      padding: 8px 14px;
+      box-shadow: 0 4px 25px rgba(0, 0, 0, 0.6);
+    }
+
+    .input-container:focus-within {
+      border-color: #f3d06b;
+      box-shadow: 0 0 15px rgba(212, 175, 55, 0.25);
+    }
+
+    textarea {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #ffffff;
+      font-size: 1rem;
+      resize: none;
+      max-height: 120px;
+      padding: 6px 8px;
+      line-height: 1.4;
+    }
+
+    textarea::placeholder {
+      color: rgba(255, 255, 255, 0.45);
+    }
+
+    button {
+      background: linear-gradient(135deg, #d4af37, #aa8218);
+      color: #000000;
+      border: none;
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      min-width: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 1.1rem;
+      transition: transform 0.15s ease;
+    }
+
+    button:active {
+      transform: scale(0.92);
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>ويستورس ترحب بكم</h1>
+  </header>
+
+  <main>
+    <div id="response-box">
+      <p class="placeholder-text">اسأل عن قصة أي شخصية في ويستروس أو استفسر عن أحداث الرواية...</p>
+    </div>
+  </main>
+
+  <footer>
+    <form class="input-container" id="chat-form">
+      <textarea id="user-input" rows="1" placeholder="اكتب سؤالك هنا... (مثال: قصة جون سنو)"></textarea>
+      <button type="submit" id="send-btn" aria-label="إرسال">➤</button>
+    </form>
+  </footer>
+
+  <script>
+    const form = document.getElementById('chat-form');
+    const input = document.getElementById('user-input');
+    const responseBox = document.getElementById('response-box');
+    const sendBtn = document.getElementById('send-btn');
+
+    // تكبير مربع النص تلقائياً عند الكتابة
+    input.addEventListener('input', () => {
+      input.style.height = 'auto';
+      input.style.height = input.scrollHeight + 'px';
+    });
+
+    // الإرسال عند الضغط على Enter في الكمبيوتر
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        form.dispatchEvent(new Event('submit'));
+      }
+    });
+
+    // تحويل الروابط النصية إلى روابط قابلة للضغط بأمان
+    function formatResponse(text) {
+      const escaped = text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+      return escaped.replace(
+        /(https?:\/\/[^\s]+)/g,
+        '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>'
+      );
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const query = input.value.trim();
+      if (!query) return;
+
+      // قفل الزر وعرض رسالة الانتظار
+      input.value = '';
+      input.style.height = 'auto';
+      sendBtn.disabled = true;
+      responseBox.innerHTML = '<p class="loading">جاري البحث في سجلات القلعة...</p>';
+
+      try {
+        const res = await fetch('/.netlify/functions/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query })
+        });
+
+        const data = await res.json();
+
+        if (data.error) {
+          responseBox.textContent = data.error;
+        } else {
+          responseBox.innerHTML = formatResponse(data.answer);
+        }
+      } catch (err) {
+        responseBox.textContent = 'تعذر الاتصال بالخادم، تأكد من اتصالك بالإنترنت.';
+      } finally {
+        sendBtn.disabled = false;
+      }
+    });
+  </script>
+
+</body>
+</html>
